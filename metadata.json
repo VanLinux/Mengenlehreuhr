@@ -1,0 +1,14 @@
+{
+  "uuid": "berlin-clock@vanlinux.local",
+  "name": "Berlin Clock",
+  "description": "Relojes de Berlín y binario con temporizador para GNOME",
+  "shell-version": [
+    "46",
+    "47",
+    "48",
+    "49",
+    "50"
+  ],
+  "version": 3,
+  "version-name": "1.1.0"
+}

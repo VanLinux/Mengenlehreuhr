@@ -1,0 +1,30 @@
+.vanlinux-clock {
+    border: 1px solid;
+}
+
+.vanlinux-clock:hover,
+.vanlinux-clock:focus {
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.55);
+}
+
+.vanlinux-clock-label {
+    text-align: center;
+    font-family: monospace;
+}
+
+.vanlinux-clock-countdown {
+    font-weight: bold;
+}
+
+.vanlinux-clock-fields {
+    spacing: 12px;
+}
+
+.vanlinux-clock-title {
+    font-weight: bold;
+    font-size: 1.25em;
+}
+
+.vanlinux-clock-error {
+    color: #ff938a;
+}
