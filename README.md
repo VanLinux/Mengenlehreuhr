@@ -36,4 +36,4 @@ Puedes reiniciar la cuenta haciendo clic otra vez en el reloj o cancelarla desde
 
 En horizontal, la fila de arriba indica las horas y la de abajo los minutos. En vertical, la columna izquierda indica las horas y la derecha los minutos. Las luces valen 32, 16, 8, 4, 2 y 1, de izquierda a derecha o de arriba abajo. Suma las luces encendidas en cada grupo para leer la hora en formato de 24 horas.
 
-Descarga el código desde este repositorio y crea el ZIP con `zip berlin-clock-1.1.0.zip metadata.json extension.js stylesheet.css clock.js settings.js LEEME.md`.
+Descarga [berlin-clock-1.1.0.zip](https://github.com/VanLinux/Mengenlehreuhr/raw/refs/heads/main/berlin-clock-1.1.0.zip) e instálalo con el comando indicado arriba.
