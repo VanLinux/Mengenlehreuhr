@@ -28,6 +28,7 @@ const THEMES = Object.keys(PALETTES);
 
 const FIELDS = [
     ['corner', 'integer', 1, v => v >= 0 && v <= 3],
+    ['powered', 'boolean', true],
     ['visible', 'boolean', true],
     ['digital', 'boolean', false],
     ['size', 'double', 1, v => SIZES.some(([, size]) => size === v)],

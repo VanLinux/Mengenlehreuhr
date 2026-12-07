@@ -20,11 +20,13 @@ export default class BerlinClock extends Extension {
         try {
             this._settings = new ClockSettings();
             this._modernLayout = Number.parseInt(Config.PACKAGE_VERSION, 10) >= 48;
+            this._timer = 0;
+            this._lightStyles = new WeakMap();
             this._createPanel();
             this._createWidget();
             this._updateLayer();
             this._applyAppearance();
-            this._tick();
+            this._refresh();
 
             this._monitorSignal = Main.layoutManager.connect('monitors-changed', () => {
                 if (this._layer === 'below')
@@ -34,10 +36,6 @@ export default class BerlinClock extends Extension {
             this._workAreaSignal = global.display.connect('workareas-changed', () => this._position());
             this._overviewSignals = ['showing', 'hidden'].map(signal =>
                 Main.overview.connect(signal, () => this._updateVisibility()));
-            this._timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 200, () => {
-                this._tick();
-                return GLib.SOURCE_CONTINUE;
-            });
         } catch (error) {
             this.disable();
             throw error;
@@ -70,6 +68,8 @@ export default class BerlinClock extends Extension {
         this._timerAction = menu.addAction('Configurar temporizador…', () => this._onClockClick());
         this._cancelAction = menu.addAction('Cancelar cuenta regresiva', () => this._clearTimer());
         menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        this._powerAction = menu.addAction('Apagar reloj', () =>
+            this._set('powered', !this._settings.powered));
 
         const visible = new PopupMenu.PopupSwitchMenuItem('Mostrar reloj', this._settings.visible);
         visible.connect('toggled', (_item, value) => this._set('visible', value));
@@ -177,8 +177,18 @@ export default class BerlinClock extends Extension {
         this._settings[key] = value;
         if (key === 'layer')
             this._updateLayer();
+        if (key === 'powered' && !value) {
+            this._dialog?.close();
+            this._flashing = false;
+            this._expired = false;
+            this._panelIcon.set_style(null);
+        }
         this._applyAppearance();
-        this._queueSave();
+        this._refresh();
+        if (key === 'powered')
+            this._saveNow();
+        else
+            this._queueSave();
     }
 
     _updateLayer() {
@@ -261,7 +271,8 @@ export default class BerlinClock extends Extension {
     }
 
     _updateVisibility() {
-        this._widget.visible = (this._settings.visible || this._expired) && !Main.overview.visible;
+        this._widget.visible = this._settings.powered &&
+            (this._settings.visible || this._expired) && !Main.overview.visible;
         this._position();
     }
 
@@ -285,7 +296,53 @@ export default class BerlinClock extends Extension {
     _light(actor, color, round = false) {
         const background = this._flashing && color !== 'off' ? ALARM_GREEN : this._palette[color];
         const radius = round ? 999 : Math.max(2, 4 * this._settings.size);
-        actor.set_style(`background-color: ${background}; border-radius: ${radius}px;`);
+        const style = `background-color: ${background}; border-radius: ${radius}px;`;
+        if (this._lightStyles.get(actor) !== style) {
+            actor.set_style(style);
+            this._lightStyles.set(actor, style);
+        }
+    }
+
+    _refresh() {
+        if (this._timer) {
+            GLib.Source.remove(this._timer);
+            this._timer = 0;
+        }
+
+        const powered = this._settings.powered;
+        this._powerAction.label.text = powered ? 'Apagar reloj' : 'Encender reloj';
+        this._timerAction.sensitive = powered;
+        if (!powered) {
+            this._timerAction.label.text = 'Enciende el reloj para usar el temporizador';
+            this._cancelAction.visible = Boolean(this._settings.deadline);
+            return;
+        }
+
+        this._tick();
+        const now = Date.now();
+        let delay = Infinity;
+        if (this._expired) {
+            const remaining = 500000 - GLib.get_monotonic_time() % 500000;
+            delay = Math.ceil(remaining / 1000);
+        } else {
+            if (this._settings.visible) {
+                const period = this._settings.face === 'berlin' ? 1000 : 60000;
+                delay = period - now % period;
+            }
+            if (this._settings.deadline) {
+                const remaining = Math.max(1, this._settings.deadline - now);
+                const nextSecond = remaining % 1000 || 1000;
+                delay = Math.min(delay, nextSecond, remaining);
+            }
+        }
+        if (!Number.isFinite(delay))
+            return;
+
+        this._timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, Math.max(1, delay), () => {
+            this._timer = 0;
+            this._refresh();
+            return GLib.SOURCE_REMOVE;
+        });
     }
 
     _drawTime(now) {
@@ -337,13 +394,13 @@ export default class BerlinClock extends Extension {
         this._drawTime(now);
 
         const label = expired ? 'Tiempo agotado' : seconds ? formatDuration(seconds) : '';
+        this._timerAction.label.text = expired
+            ? 'Detener parpadeo'
+            : seconds ? `Temporizador · ${label}` : 'Configurar temporizador…';
+        this._cancelAction.visible = seconds > 0;
         if (timerChanged || this._countdown.text !== label) {
             this._countdown.text = label;
             this._countdown.visible = Boolean(label);
-            this._timerAction.label.text = expired
-                ? 'Detener parpadeo'
-                : seconds ? `Temporizador · ${label}` : 'Configurar temporizador…';
-            this._cancelAction.visible = seconds > 0;
             this._widget.accessible_name = expired
                 ? 'Tiempo agotado. Detener parpadeo'
                 : `Configurar temporizador${seconds ? '. Tiempo restante: ' + label : ''}`;
@@ -352,7 +409,9 @@ export default class BerlinClock extends Extension {
     }
 
     _onClockClick() {
-        this._tick();
+        if (!this._settings.powered)
+            return;
+        this._refresh();
         if (this._expired) {
             this._clearTimer();
             return;
@@ -394,7 +453,7 @@ export default class BerlinClock extends Extension {
             }
             this._settings.deadline = Date.now() + seconds * 1000;
             this._saveNow();
-            this._tick();
+            this._refresh();
             dialog.close();
         };
         dialog.addButton({label: 'Cerrar', key: Clutter.KEY_Escape, action: () => dialog.close()});
@@ -414,7 +473,7 @@ export default class BerlinClock extends Extension {
     _clearTimer() {
         this._settings.deadline = 0;
         this._saveNow();
-        this._tick();
+        this._refresh();
     }
 
     _queueSave() {
@@ -468,5 +527,6 @@ export default class BerlinClock extends Extension {
         this._styleKey = null;
         this._expired = undefined;
         this._flashing = undefined;
+        this._lightStyles = null;
     }
 }
